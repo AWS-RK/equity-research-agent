@@ -1,6 +1,6 @@
 import argparse
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import requests
 
@@ -16,7 +16,12 @@ from agents.sec_edgar import (
 )
 from agents.api_ninjas import get_transcript
 from agents.alpha_vantage import get_earnings, get_latest_quarterly_earnings, get_earnings_call_transcript
+from agents.exa_search import search_earnings_transcript
 from agents.freshness import check_freshness
+
+# Earnings are reported roughly a month after the fiscal period ends, so the
+# date used to derive the transcript's quarter label is the earnings date minus this.
+PERIOD_END_OFFSET_DAYS = 30
 
 
 def derive_year_quarter(report_date: date) -> tuple[int, int]:
@@ -41,6 +46,10 @@ def derive_fiscal_quarter_guess(report_date: date) -> str:
 
 def _parse_date(value: str) -> date:
     return datetime.strptime(value, "%Y-%m-%d").date()
+
+
+def derive_earnings_date(eightk: dict) -> date:
+    return _parse_date(eightk.get("reportDate") or eightk["filingDate"])
 
 
 def run(ticker: str, base_dir: str = "data", max_age_days: int = 95) -> list[dict]:
@@ -75,34 +84,44 @@ def run(ticker: str, base_dir: str = "data", max_age_days: int = 95) -> list[dic
                 }
             )
 
-    report_date = _parse_date(filing["reportDate"])
-    year, quarter = derive_year_quarter(report_date)
-    try:
-        transcript = get_transcript(ticker, config.api_ninjas_key, year=year, quarter=quarter)
-    except requests.exceptions.HTTPError as exc:
-        # A gated or unavailable transcript is a known, non-fatal outcome (e.g. API
-        # Ninjas' earnings transcript endpoint requires a paid tier). Record the
-        # failure as-is rather than guessing at a transcript, and let every other
-        # independent data source in this run still complete.
-        transcript = {"error": str(exc)}
-        # Alpha Vantage's transcript endpoint is a free fallback we already have a
-        # key for, but its data lags real filers by roughly a quarter or two, so
-        # it frequently has nothing for the current quarter yet. Try it anyway --
-        # a miss just leaves the API Ninjas error in place, same as before.
+    if eightk is None:
+        transcript = {"error": "no earnings 8-K found"}
+        transcript_path = data_dir / f"{ticker.upper()}_transcript_unavailable.json"
+    else:
+        earnings_date = derive_earnings_date(eightk)
+        period_date = earnings_date - timedelta(days=PERIOD_END_OFFSET_DAYS)
+        year, quarter = derive_year_quarter(period_date)
         try:
-            fallback = get_earnings_call_transcript(
-                ticker, config.alpha_vantage_key, derive_fiscal_quarter_guess(report_date)
-            )
-        except requests.exceptions.HTTPError:
-            fallback = {}
-        if fallback.get("transcript"):
-            transcript = fallback
-    transcript_path = data_dir / f"{ticker.upper()}_transcript_{year}Q{quarter}.json"
+            transcript = get_transcript(ticker, config.api_ninjas_key, year=year, quarter=quarter)
+        except requests.exceptions.HTTPError as exc:
+            # A gated or unavailable transcript is a known, non-fatal outcome (e.g. API
+            # Ninjas' earnings transcript endpoint requires a paid tier). Record the
+            # failure as-is rather than guessing at a transcript, and let every other
+            # independent data source in this run still complete.
+            transcript = {"error": str(exc)}
+            # Alpha Vantage's transcript endpoint is a free fallback we already have a
+            # key for, but its data lags real filers by roughly a quarter or two, so
+            # it frequently has nothing for the current quarter yet. Try it anyway --
+            # a miss just leaves the API Ninjas error in place, same as before.
+            try:
+                fallback = get_earnings_call_transcript(
+                    ticker, config.alpha_vantage_key, derive_fiscal_quarter_guess(period_date)
+                )
+            except requests.exceptions.HTTPError:
+                fallback = {}
+            if fallback.get("transcript"):
+                transcript = fallback
+            elif config.exa_api_key:
+                exa_result = search_earnings_transcript(
+                    ticker, submissions.get("name") or ticker.upper(), config.exa_api_key, earnings_date
+                )
+                if exa_result:
+                    transcript = exa_result
+        transcript_path = data_dir / f"{ticker.upper()}_transcript_{earnings_date.isoformat()}.json"
     transcript_path.write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-    transcript_date_str = transcript.get("date")
-    if isinstance(transcript_date_str, str):
+    if eightk is not None and "error" not in transcript and transcript.get("transcript"):
         freshness_report.append(
-            {"document": transcript_path.name, **check_freshness(_parse_date(transcript_date_str), today, max_age_days)}
+            {"document": transcript_path.name, **check_freshness(earnings_date, today, max_age_days)}
         )
 
     earnings = get_earnings(ticker, config.alpha_vantage_key)
