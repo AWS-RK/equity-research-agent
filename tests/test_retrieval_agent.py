@@ -90,7 +90,7 @@ def test_run_saves_all_documents_and_builds_freshness_report(tmp_path, monkeypat
     monkeypatch.setenv("SEC_USER_AGENT", "Test User test@example.com")
     monkeypatch.setenv("API_NINJAS_KEY", "test-ninjas-key")
     monkeypatch.setenv("ALPHA_VANTAGE_KEY", "test-av-key")
-    monkeypatch.delenv("EXA_API_KEY", raising=False)
+    monkeypatch.setenv("EXA_API_KEY", "")  # empty, not unset: load_dotenv would refill an unset var from .env
 
     with patch("agents.retrieval_agent.get_cik_for_ticker", return_value=1640147) as mock_cik, \
          patch("agents.retrieval_agent.get_submissions", return_value=FIXTURE_SUBMISSIONS), \
@@ -127,7 +127,7 @@ def test_run_continues_when_transcript_endpoint_is_gated(tmp_path, monkeypatch):
     monkeypatch.setenv("SEC_USER_AGENT", "Test User test@example.com")
     monkeypatch.setenv("API_NINJAS_KEY", "test-ninjas-key")
     monkeypatch.setenv("ALPHA_VANTAGE_KEY", "test-av-key")
-    monkeypatch.delenv("EXA_API_KEY", raising=False)
+    monkeypatch.setenv("EXA_API_KEY", "")  # empty, not unset: load_dotenv would refill an unset var from .env
 
     http_error = requests.exceptions.HTTPError("400 Client Error: Bad Request")
 
@@ -159,7 +159,7 @@ def test_run_uses_alpha_vantage_fallback_when_it_has_the_transcript(tmp_path, mo
     monkeypatch.setenv("SEC_USER_AGENT", "Test User test@example.com")
     monkeypatch.setenv("API_NINJAS_KEY", "test-ninjas-key")
     monkeypatch.setenv("ALPHA_VANTAGE_KEY", "test-av-key")
-    monkeypatch.delenv("EXA_API_KEY", raising=False)
+    monkeypatch.setenv("EXA_API_KEY", "")  # empty, not unset: load_dotenv would refill an unset var from .env
 
     http_error = requests.exceptions.HTTPError("400 Client Error: Bad Request")
     fallback_transcript = {
@@ -201,7 +201,7 @@ def test_run_reports_transcript_freshness_by_earnings_date(tmp_path, monkeypatch
     monkeypatch.setenv("SEC_USER_AGENT", "Test User test@example.com")
     monkeypatch.setenv("API_NINJAS_KEY", "test-ninjas-key")
     monkeypatch.setenv("ALPHA_VANTAGE_KEY", "test-av-key")
-    monkeypatch.delenv("EXA_API_KEY", raising=False)
+    monkeypatch.setenv("EXA_API_KEY", "")  # empty, not unset: load_dotenv would refill an unset var from .env
     transcript_without_date = {"ticker": "SNOW", "transcript": "..."}
 
     with patch("agents.retrieval_agent.get_cik_for_ticker", return_value=1640147), \
@@ -241,7 +241,7 @@ def test_run_skips_exa_without_key(tmp_path, monkeypatch):
     monkeypatch.setenv("SEC_USER_AGENT", "Test User test@example.com")
     monkeypatch.setenv("API_NINJAS_KEY", "test-ninjas-key")
     monkeypatch.setenv("ALPHA_VANTAGE_KEY", "test-av-key")
-    monkeypatch.delenv("EXA_API_KEY", raising=False)
+    monkeypatch.setenv("EXA_API_KEY", "")  # empty, not unset: load_dotenv would refill an unset var from .env
 
     p = _failing_sources_patches()
     with p[0], p[1], p[2], p[3], p[4], p[5], \
