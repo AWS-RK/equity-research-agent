@@ -72,6 +72,16 @@ def test_search_rejects_title_without_ticker():
     assert _search([_result(title="Datadog Q3 2026 Earnings Call Transcript")]) == {}
 
 
+@pytest.mark.parametrize("ticker", ["T", "NOW"])
+def test_search_rejects_ticker_that_is_only_a_substring_of_title(ticker):
+    with patch("agents.exa_search.requests.post", return_value=_mock_response([_result()])):
+        assert search_earnings_transcript(ticker, "Some Co", "k", EARNINGS_DATE) == {}
+
+
+def test_search_accepts_whole_token_ticker():
+    assert _search([_result()]) != {}
+
+
 def test_search_rejects_text_without_operator():
     assert _search([_result(text="y" * 20000)]) == {}
 

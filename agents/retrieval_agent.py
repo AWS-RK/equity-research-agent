@@ -87,18 +87,22 @@ def run(ticker: str, base_dir: str = "data", max_age_days: int = 95) -> list[dic
     if eightk is None:
         transcript = {"error": "no earnings 8-K found"}
         transcript_path = data_dir / f"{ticker.upper()}_transcript_unavailable.json"
+        transcript_path.write_text(json.dumps(transcript, indent=2), encoding="utf-8")
     else:
         earnings_date = derive_earnings_date(eightk)
         period_date = earnings_date - timedelta(days=PERIOD_END_OFFSET_DAYS)
         year, quarter = derive_year_quarter(period_date)
         try:
             transcript = get_transcript(ticker, config.api_ninjas_key, year=year, quarter=quarter)
+            if not isinstance(transcript, dict) or not transcript.get("transcript"):
+                transcript = {"error": "API Ninjas returned no transcript"}
         except requests.exceptions.HTTPError as exc:
             # A gated or unavailable transcript is a known, non-fatal outcome (e.g. API
             # Ninjas' earnings transcript endpoint requires a paid tier). Record the
             # failure as-is rather than guessing at a transcript, and let every other
             # independent data source in this run still complete.
             transcript = {"error": str(exc)}
+        if "error" in transcript:
             # Alpha Vantage's transcript endpoint is a free fallback we already have a
             # key for, but its data lags real filers by roughly a quarter or two, so
             # it frequently has nothing for the current quarter yet. Try it anyway --
@@ -118,11 +122,11 @@ def run(ticker: str, base_dir: str = "data", max_age_days: int = 95) -> list[dic
                 if exa_result:
                     transcript = exa_result
         transcript_path = data_dir / f"{ticker.upper()}_transcript_{earnings_date.isoformat()}.json"
-    transcript_path.write_text(json.dumps(transcript, indent=2), encoding="utf-8")
-    if eightk is not None and "error" not in transcript and transcript.get("transcript"):
-        freshness_report.append(
-            {"document": transcript_path.name, **check_freshness(earnings_date, today, max_age_days)}
-        )
+        transcript_path.write_text(json.dumps(transcript, indent=2), encoding="utf-8")
+        if "error" not in transcript and transcript.get("transcript"):
+            freshness_report.append(
+                {"document": transcript_path.name, **check_freshness(earnings_date, today, max_age_days)}
+            )
 
     earnings = get_earnings(ticker, config.alpha_vantage_key)
     earnings_path = data_dir / f"{ticker.upper()}_earnings_alphavantage.json"

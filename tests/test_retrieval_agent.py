@@ -309,3 +309,57 @@ def test_run_without_earnings_8k_saves_unavailable_transcript(tmp_path, monkeypa
     assert saved == {"error": "no earnings 8-K found"}
     assert (data_dir / "SNOW_earnings_alphavantage.json").exists()
     assert "SNOW_transcript_unavailable.json" not in {e["document"] for e in freshness_report}
+
+
+def _env(monkeypatch, exa_key):
+    monkeypatch.setenv("SEC_USER_AGENT", "Test User test@example.com")
+    monkeypatch.setenv("API_NINJAS_KEY", "test-ninjas-key")
+    monkeypatch.setenv("ALPHA_VANTAGE_KEY", "test-av-key")
+    monkeypatch.setenv("EXA_API_KEY", exa_key)  # setenv, not delenv: load_dotenv would refill from .env
+
+
+def test_run_falls_through_when_api_ninjas_returns_empty_body(tmp_path, monkeypatch):
+    _env(monkeypatch, "")
+    av = {"transcript": [{"content": "hi"}]}
+    with patch("agents.retrieval_agent.get_cik_for_ticker", return_value=1640147), \
+         patch("agents.retrieval_agent.get_submissions", return_value=FIXTURE_SUBMISSIONS), \
+         patch("agents.retrieval_agent.download_document", return_value="<html>doc</html>"), \
+         patch("agents.retrieval_agent.get_filing_index_html", return_value=FIXTURE_INDEX_HTML), \
+         patch("agents.retrieval_agent.get_transcript", return_value={}), \
+         patch("agents.retrieval_agent.get_earnings", return_value=FIXTURE_EARNINGS), \
+         patch("agents.retrieval_agent.get_earnings_call_transcript", return_value=av) as mock_av:
+        run("SNOW", base_dir=str(tmp_path), max_age_days=95)
+
+    mock_av.assert_called_once()
+    saved = json.loads((tmp_path / "SNOW" / "SNOW_transcript_2026-09-02.json").read_text(encoding="utf-8"))
+    assert saved == av
+
+
+def test_run_skips_fallbacks_when_api_ninjas_succeeds(tmp_path, monkeypatch):
+    _env(monkeypatch, "exa-key")
+    with patch("agents.retrieval_agent.get_cik_for_ticker", return_value=1640147), \
+         patch("agents.retrieval_agent.get_submissions", return_value=FIXTURE_SUBMISSIONS), \
+         patch("agents.retrieval_agent.download_document", return_value="<html>doc</html>"), \
+         patch("agents.retrieval_agent.get_filing_index_html", return_value=FIXTURE_INDEX_HTML), \
+         patch("agents.retrieval_agent.get_transcript", return_value=FIXTURE_TRANSCRIPT), \
+         patch("agents.retrieval_agent.get_earnings", return_value=FIXTURE_EARNINGS), \
+         patch("agents.retrieval_agent.get_earnings_call_transcript") as mock_av, \
+         patch("agents.retrieval_agent.search_earnings_transcript") as mock_exa:
+        run("SNOW", base_dir=str(tmp_path), max_age_days=95)
+
+    mock_av.assert_not_called()
+    mock_exa.assert_not_called()
+
+
+def test_run_saves_error_when_every_source_misses(tmp_path, monkeypatch):
+    _env(monkeypatch, "exa-key")
+    p = _failing_sources_patches()
+    with p[0], p[1], p[2], p[3], p[4], p[5], \
+         patch("agents.retrieval_agent.get_earnings_call_transcript", return_value={}), \
+         patch("agents.retrieval_agent.search_earnings_transcript", return_value={}) as mock_exa:
+        freshness_report = run("SNOW", base_dir=str(tmp_path), max_age_days=95)
+
+    mock_exa.assert_called_once()
+    saved = json.loads((tmp_path / "SNOW" / "SNOW_transcript_2026-09-02.json").read_text(encoding="utf-8"))
+    assert "error" in saved
+    assert "SNOW_transcript_2026-09-02.json" not in {e["document"] for e in freshness_report}

@@ -1,3 +1,4 @@
+import re
 from datetime import date, timedelta
 from urllib.parse import urlparse
 
@@ -26,7 +27,8 @@ def _is_valid(result: dict, ticker: str, earnings_date: date) -> bool:
     text = result.get("text")
     if not title or not text:
         return False
-    if ticker.upper() not in title:
+    token = re.escape(ticker.upper())
+    if not re.search(rf"(?<![A-Za-z0-9]){token}(?![A-Za-z0-9])", title):
         return False
     if "Operator" not in text or len(text) < MIN_TRANSCRIPT_CHARS:
         return False

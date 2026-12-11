@@ -338,6 +338,12 @@ wanted, removing them is a separate cleanup.
   10-Q, and Alpha Vantage EPS data. Exa is billed separately by Exa and is
   optional: with no `EXA_API_KEY`, the step is skipped as before.
 
+  Exa caveats: Seeking Alpha is excluded from the allowlist (paywalled),
+  and GuruFocus rarely passes validation (titles lack the ticker, pages
+  often have no publish date). With no earnings 8-K, the run saves
+  `{TICKER}_transcript_unavailable.json`. Old-style
+  `..._transcript_2026Q3.json` files are ignored by the extraction reader.
+
   Remaining follow-up: `prompts/writing.md` still says the transcript is
   unavailable and needs updating so the drafting step uses it.
 

@@ -49,7 +49,7 @@ The split is deliberate: deterministic code fetches, computes and renders. The m
 ## Known limitations
 
 - Tested end to end on one company (Snowflake). The fiscal-quarter label logic for transcripts is tuned to January fiscal year ends.
-- Earnings call transcripts: API Ninjas' free tier does not include them. The free Alpha Vantage fallback works but lags real filers by one to two quarters, so the current quarter's call is usually missing.
+- Earnings call transcripts: API Ninjas' free tier does not include them. The free Alpha Vantage fallback lags real filers by one to two quarters, so for the current quarter the pipeline falls back to an Exa search of Motley Fool, CapEdge and GuruFocus, keyed to the latest earnings-release date. That step needs the optional `EXA_API_KEY`; without it the current quarter's call is missing.
 - Revenue consensus has no free source and is marked unavailable.
 - Alpha Vantage's free tier allows 25 requests per day, which limits how many peers can be fetched in one day.
 - Confluent (CFLT) returns no valuation data from Alpha Vantage and is missing from the peer set.
@@ -71,7 +71,7 @@ python -m agents.retrieval_agent --ticker SNOW
 
 Run as a module (`-m`), not as a script path. The package uses absolute imports (`from agents.config import ...`), which only resolve when the project root is on `sys.path`, and `-m` is what puts it there.
 
-Saves raw source documents to `data/SNOW/` and prints a freshness report. If API Ninjas' transcript endpoint is gated, it tries Alpha Vantage's transcript endpoint as a fallback.
+Saves raw source documents to `data/SNOW/` and prints a freshness report. If API Ninjas' transcript endpoint is gated, it tries Alpha Vantage's transcript endpoint, then (if `EXA_API_KEY` is set) an Exa search of Motley Fool, CapEdge and GuruFocus for the call published after the latest earnings release.
 
 ## Usage (M2: extraction)
 
@@ -100,4 +100,5 @@ Also Claude-in-the-loop. No CLI command runs the whole thing, because the drafti
 
 - **SEC EDGAR:** 8-K Exhibit 99.1 press releases and XBRL company facts (free, no key)
 - **Alpha Vantage:** EPS consensus and surprise, valuation multiples and the Street's published consensus, and a lagging transcript fallback (free tier, 25 requests per day)
+- **Exa (optional):** transcript fallback for the current quarter, searching Motley Fool, CapEdge and GuruFocus. Set `EXA_API_KEY` in `.env`; Exa bills it separately.
 - **API Ninjas:** earnings call transcripts. The free tier does not include this endpoint, so the retrieval agent records the error and continues with every other source.

@@ -101,6 +101,7 @@ git commit -m "feat: add Exa transcript search over trusted transcript sites"
 
 - [ ] **Step 1: Write/update the failing tests**
   - `tests/test_config.py::test_load_config_reads_optional_exa_key`: `.env` with the three vars plus `EXA_API_KEY=exa123` → `config.exa_api_key == "exa123"`. Extend `test_load_config_reads_all_three_vars` to `delenv("EXA_API_KEY")` and assert `config.exa_api_key == ""`.
+    - Note: superseded by `setenv("EXA_API_KEY", "")` in commit 3a3d919 (delenv lets load_dotenv refill the key from the real `.env`).
   - `tests/test_retrieval_agent.py`:
     - `test_derive_earnings_date_uses_report_date`: `{"reportDate": "2026-12-02", "filingDate": "2026-12-03"}` → `date(2026, 12, 2)`.
     - `test_derive_earnings_date_falls_back_to_filing_date`: `{"reportDate": "", "filingDate": "2026-12-03"}` → `date(2026, 12, 3)`.
