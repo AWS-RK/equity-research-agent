@@ -27,6 +27,10 @@ def _is_valid(result: dict, ticker: str, earnings_date: date) -> bool:
     text = result.get("text")
     if not title or not text:
         return False
+    # Exa's includeDomains already filters server-side; checking again here means
+    # a lookalike host (e.g. notafool.com) can never be saved even if one slips through.
+    if _domain_rank(result) == len(TRANSCRIPT_DOMAINS):
+        return False
     token = re.escape(ticker.upper())
     if not re.search(rf"(?<![A-Za-z0-9]){token}(?![A-Za-z0-9])", title):
         return False
@@ -39,9 +43,9 @@ def _is_valid(result: dict, ticker: str, earnings_date: date) -> bool:
 
 
 def _domain_rank(result: dict) -> int:
-    host = urlparse(result.get("url") or "").netloc.lower()
+    host = (urlparse(result.get("url") or "").hostname or "").lower()
     for index, domain in enumerate(TRANSCRIPT_DOMAINS):
-        if domain in host:
+        if host == domain or host.endswith("." + domain):
             return index
     return len(TRANSCRIPT_DOMAINS)
 

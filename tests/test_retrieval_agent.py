@@ -363,3 +363,35 @@ def test_run_saves_error_when_every_source_misses(tmp_path, monkeypatch):
     saved = json.loads((tmp_path / "SNOW" / "SNOW_transcript_2026-09-02.json").read_text(encoding="utf-8"))
     assert "error" in saved
     assert "SNOW_transcript_2026-09-02.json" not in {e["document"] for e in freshness_report}
+
+
+def test_run_falls_through_when_api_ninjas_has_a_network_error(tmp_path, monkeypatch):
+    _env(monkeypatch, "")
+    av = {"transcript": [{"content": "hi"}]}
+    with patch("agents.retrieval_agent.get_cik_for_ticker", return_value=1640147), \
+         patch("agents.retrieval_agent.get_submissions", return_value=FIXTURE_SUBMISSIONS), \
+         patch("agents.retrieval_agent.download_document", return_value="<html>doc</html>"), \
+         patch("agents.retrieval_agent.get_filing_index_html", return_value=FIXTURE_INDEX_HTML), \
+         patch("agents.retrieval_agent.get_transcript",
+               side_effect=requests.exceptions.ConnectionError("connection reset")), \
+         patch("agents.retrieval_agent.get_earnings", return_value=FIXTURE_EARNINGS) as mock_earnings, \
+         patch("agents.retrieval_agent.get_earnings_call_transcript", return_value=av):
+        run("SNOW", base_dir=str(tmp_path), max_age_days=95)
+
+    mock_earnings.assert_called_once()
+    saved = json.loads((tmp_path / "SNOW" / "SNOW_transcript_2026-09-02.json").read_text(encoding="utf-8"))
+    assert saved == av
+
+
+def test_run_tries_exa_when_alpha_vantage_times_out(tmp_path, monkeypatch):
+    _env(monkeypatch, "exa-key")
+    exa_result = {"source": "exa", "date": "2026-09-09", "transcript": "Operator: ..."}
+    p = _failing_sources_patches()
+    with p[0], p[1], p[2], p[3], p[4], p[5], \
+         patch("agents.retrieval_agent.get_earnings_call_transcript",
+               side_effect=requests.exceptions.Timeout("slow")), \
+         patch("agents.retrieval_agent.search_earnings_transcript", return_value=exa_result):
+        run("SNOW", base_dir=str(tmp_path), max_age_days=95)
+
+    saved = json.loads((tmp_path / "SNOW" / "SNOW_transcript_2026-09-02.json").read_text(encoding="utf-8"))
+    assert saved == exa_result

@@ -96,7 +96,7 @@ def run(ticker: str, base_dir: str = "data", max_age_days: int = 95) -> list[dic
             transcript = get_transcript(ticker, config.api_ninjas_key, year=year, quarter=quarter)
             if not isinstance(transcript, dict) or not transcript.get("transcript"):
                 transcript = {"error": "API Ninjas returned no transcript"}
-        except requests.exceptions.HTTPError as exc:
+        except requests.exceptions.RequestException as exc:
             # A gated or unavailable transcript is a known, non-fatal outcome (e.g. API
             # Ninjas' earnings transcript endpoint requires a paid tier). Record the
             # failure as-is rather than guessing at a transcript, and let every other
@@ -111,7 +111,7 @@ def run(ticker: str, base_dir: str = "data", max_age_days: int = 95) -> list[dic
                 fallback = get_earnings_call_transcript(
                     ticker, config.alpha_vantage_key, derive_fiscal_quarter_guess(period_date)
                 )
-            except requests.exceptions.HTTPError:
+            except requests.exceptions.RequestException:
                 fallback = {}
             if fallback.get("transcript"):
                 transcript = fallback

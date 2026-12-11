@@ -129,3 +129,20 @@ def test_search_skips_invalid_then_accepts_next():
     valid = _result()
     out = _search([invalid, valid])
     assert out["url"] == FOOL_URL
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://notafool.com/earnings/snowflake-snow-q3-2027-transcript/",
+        "https://www.fool.com.evil.example/snowflake-snow-q3-2027-transcript/",
+        "https://www.seekingalpha.com/article/snowflake-snow-q3-2027-transcript",
+    ],
+)
+def test_search_rejects_hosts_outside_the_allowlist(url):
+    assert _search([_result(url=url)]) == {}
+
+
+def test_search_accepts_bare_allowlisted_host():
+    url = "https://capedge.com/company/1640147/transcripts/2027/q3"
+    assert _search([_result(url=url)])["url"] == url
