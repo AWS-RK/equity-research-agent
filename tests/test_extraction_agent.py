@@ -52,7 +52,7 @@ def test_read_current_press_release_text_ignores_prior_files(tmp_path):
 
 
 def test_read_current_transcript_text_returns_none_when_no_transcript_field(tmp_path):
-    (tmp_path / "SNOW_transcript_2026Q3.json").write_text(
+    (tmp_path / "SNOW_transcript_2026-09-02.json").write_text(
         json.dumps({"error": "premium subscribers only"}), encoding="utf-8"
     )
 
@@ -60,7 +60,7 @@ def test_read_current_transcript_text_returns_none_when_no_transcript_field(tmp_
 
 
 def test_read_current_transcript_text_returns_transcript_when_present(tmp_path):
-    (tmp_path / "SNOW_transcript_2026Q3.json").write_text(
+    (tmp_path / "SNOW_transcript_2026-09-02.json").write_text(
         json.dumps({"transcript": "Operator: Welcome to the call..."}), encoding="utf-8"
     )
 
@@ -68,6 +68,28 @@ def test_read_current_transcript_text_returns_transcript_when_present(tmp_path):
 
 
 def test_read_current_transcript_text_returns_none_when_no_file(tmp_path):
+    assert read_current_transcript_text(tmp_path, "SNOW") is None
+
+
+def test_read_current_transcript_text_ignores_old_style_names(tmp_path):
+    (tmp_path / "SNOW_transcript_2026Q3.json").write_text(json.dumps({"transcript": "old"}), encoding="utf-8")
+    (tmp_path / "SNOW_transcript_2026-12-02.json").write_text(json.dumps({"transcript": "new"}), encoding="utf-8")
+
+    assert read_current_transcript_text(tmp_path, "SNOW") == "new"
+
+
+def test_read_current_transcript_text_picks_latest_date(tmp_path):
+    (tmp_path / "SNOW_transcript_2026-09-02.json").write_text(json.dumps({"transcript": "a"}), encoding="utf-8")
+    (tmp_path / "SNOW_transcript_2026-12-02.json").write_text(json.dumps({"transcript": "b"}), encoding="utf-8")
+
+    assert read_current_transcript_text(tmp_path, "SNOW") == "b"
+
+
+def test_read_current_transcript_text_ignores_unavailable_file(tmp_path):
+    (tmp_path / "SNOW_transcript_unavailable.json").write_text(
+        json.dumps({"error": "no earnings 8-K found"}), encoding="utf-8"
+    )
+
     assert read_current_transcript_text(tmp_path, "SNOW") is None
 
 

@@ -1,5 +1,6 @@
 import argparse
 import json
+import re
 from pathlib import Path
 
 from agents.config import load_config, get_data_dir
@@ -43,7 +44,10 @@ def read_current_press_release_text(data_dir: Path, ticker: str) -> str | None:
 
 
 def read_current_transcript_text(data_dir: Path, ticker: str) -> str | None:
-    matches = sorted(data_dir.glob(f"{ticker.upper()}_transcript_*.json"))
+    name_pattern = re.compile(rf"{re.escape(ticker.upper())}_transcript_\d{{4}}-\d{{2}}-\d{{2}}\.json")
+    matches = sorted(
+        p for p in data_dir.glob(f"{ticker.upper()}_transcript_*.json") if name_pattern.fullmatch(p.name)
+    )
     if not matches:
         return None
     transcript = json.loads(matches[-1].read_text(encoding="utf-8"))

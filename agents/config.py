@@ -10,6 +10,7 @@ class Config:
     sec_user_agent: str
     api_ninjas_key: str
     alpha_vantage_key: str
+    exa_api_key: str = ""
 
 
 def load_config() -> Config:
@@ -20,6 +21,8 @@ def load_config() -> Config:
     sec_user_agent = os.environ.get("SEC_USER_AGENT", "").strip()
     api_ninjas_key = os.environ.get("API_NINJAS_KEY", "").strip()
     alpha_vantage_key = os.environ.get("ALPHA_VANTAGE_KEY", "").strip()
+    # Optional: enables the Exa transcript fallback; not part of the missing-vars check.
+    exa_api_key = os.environ.get("EXA_API_KEY", "").strip()
 
     missing = [
         name
@@ -40,6 +43,7 @@ def load_config() -> Config:
         sec_user_agent=sec_user_agent,
         api_ninjas_key=api_ninjas_key,
         alpha_vantage_key=alpha_vantage_key,
+        exa_api_key=exa_api_key,
     )
 
 

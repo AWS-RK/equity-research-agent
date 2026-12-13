@@ -305,41 +305,47 @@ wanted, removing them is a separate cleanup.
 
 ## Known gaps / follow-ups
 
-- **Earnings call transcript retrieval -- partially mitigated, not solved.**
+- **Earnings call transcript retrieval -- solved via an Exa fallback
+  (2026-12-11), with one prompt follow-up.**
   API Ninjas' free tier does not include the `earningstranscript` endpoint
-  (confirmed live during M1: it returns `{"error": "This endpoint is
-  available to premium subscribers only."}`). M1 saves that error as-is
-  rather than crashing.
+  (confirmed live: it returns `{"error": "This endpoint is available to
+  premium subscribers only."}`), and Alpha Vantage's
+  `EARNINGS_CALL_TRANSCRIPT` lags real filers by one to two quarters
+  (`agents/alpha_vantage.py`'s `get_earnings_call_transcript()`, keyed on the
+  filer's own fiscal label via `derive_fiscal_quarter_guess()`, a heuristic
+  tuned to January-fiscal-year-end filers). So `agents/retrieval_agent.py`'s
+  `run()` now tries three sources in order: API Ninjas, Alpha Vantage, then
+  Exa (`agents/exa_search.py`'s `search_earnings_transcript()`).
 
-  `agents/retrieval_agent.py`'s `run()` now tries a free fallback when API
-  Ninjas fails: Alpha Vantage's `EARNINGS_CALL_TRANSCRIPT` endpoint
-  (`agents/alpha_vantage.py`'s `get_earnings_call_transcript()`), which
-  works on the same key already used for `EARNINGS`/`OVERVIEW` and returns
-  properly speaker-attributed transcripts. Its `quarter` parameter keys on
-  the filer's own self-styled fiscal label (e.g. "2027Q2" for what the
-  company calls "Q2 FY2027"), not a calendar quarter -- confirmed live by
-  testing several labels against SNOW's actual press release titles.
-  `derive_fiscal_quarter_guess()` computes this label with a heuristic
-  tuned to January-fiscal-year-end filers (confirmed correct for SNOW);
-  it is not guaranteed for filers with a different fiscal year end, but a
-  wrong guess just returns no data, same as today, so trying it is free
-  and harmless.
+  The Exa fallback searches an allowlist of transcript sites (Motley Fool,
+  CapEdge, GuruFocus) and accepts a result only if it passes every check:
+  ticker in the title, an "Operator" line in the text, at least
+  `MIN_TRANSCRIPT_CHARS` (15,000) characters, and a publish date within
+  `WINDOW_DAYS` (14) days after the earnings date. Anything else is
+  rejected, so a wrong-quarter or stub page yields no data rather than a
+  bad transcript.
 
-  **The real limit: Alpha Vantage's transcript data lags real filers by
-  roughly one to two quarters** (confirmed live: as of 2026-09-19, SNOW's
-  most recent available transcript was fiscal Q4 FY2026, reported
-  February 2026 -- nothing yet for Q1 or Q2 FY2027). So this fallback
-  will typically return nothing for the CURRENT quarter, the one this
-  project actually needs, though it may catch up by the time a later
-  quarter's note is drafted, and it already fills in verbal color for
-  older quarters if that's ever wanted. Confirmed the lag is
-  filer-specific, not universal, by checking MongoDB's data separately.
+  Transcripts are now keyed to the latest 8-K Item 2.02 event date (the
+  earnings date), not the 10-Q filing date, which lands days later. Files
+  are saved as `{TICKER}_transcript_{YYYY-MM-DD}.json` with a `source`
+  field (`api_ninjas`, `alpha_vantage`, or `exa`).
 
-  If the current quarter's transcript is still needed sooner than Alpha
-  Vantage catches up: (a) upgrade the API Ninjas plan
-  (`get_transcript()` already calls the right endpoint, no code change
-  needed), (b) add a fetcher for a different transcript provider, or
-  (c) support a manually-pasted transcript as an extraction input.
+  Confirmed live 2026-12-11 for SNOW (earnings date 2026-12-02): Exa
+  returned the Motley Fool Q3 FY2027 call transcript (published
+  2026-12-03, 55,894 characters, well above the length threshold), and the
+  full M1 run saved `SNOW_transcript_2026-12-02.json` with `"source":
+  "exa"`, passing the freshness check alongside the 8-K Exhibit 99.1,
+  10-Q, and Alpha Vantage EPS data. Exa is billed separately by Exa and is
+  optional: with no `EXA_API_KEY`, the step is skipped as before.
+
+  Exa caveats: Seeking Alpha is excluded from the allowlist (paywalled),
+  and GuruFocus rarely passes validation (titles lack the ticker, pages
+  often have no publish date). With no earnings 8-K, the run saves
+  `{TICKER}_transcript_unavailable.json`. Old-style
+  `..._transcript_2026Q3.json` files are ignored by the extraction reader.
+
+  Remaining follow-up: `prompts/writing.md` still says the transcript is
+  unavailable and needs updating so the drafting step uses it.
 
 - **Confluent (CFLT) missing from the valuation peer set.** NET and
   ESTC were added on 2026-09-19 once the daily quota reset, bringing
@@ -367,6 +373,7 @@ pip install -r requirements-dev.txt
 SEC_USER_AGENT="Your Name your.email@example.com"
 API_NINJAS_KEY=
 ALPHA_VANTAGE_KEY=
+EXA_API_KEY=          # optional; billed by Exa separately (transcript fallback)
 ```
 
 No `ANTHROPIC_API_KEY` -- M2's extraction step runs as part of a Claude
