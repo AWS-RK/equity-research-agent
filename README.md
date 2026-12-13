@@ -44,11 +44,12 @@ The split is deliberate: deterministic code fetches, computes and renders. The m
 
 ## Testing
 
-75 tests, run with `python -m pytest`. All network calls are mocked, so the suite needs no API keys. The project was built test-first, from written specs in [docs/superpowers/specs](docs/superpowers/specs) and plans in [docs/superpowers/plans](docs/superpowers/plans).
+Run the tests with `python -m pytest`. All network calls are mocked, so the suite needs no API keys. The project was built test-first, from written specs in [docs/superpowers/specs](docs/superpowers/specs) and plans in [docs/superpowers/plans](docs/superpowers/plans).
 
 ## Known limitations
 
-- Tested end to end on one company (Snowflake). The fiscal-quarter label logic for transcripts is tuned to January fiscal year ends.
+- Retrieval tested live on Snowflake (fiscal year ends in January) and Datadog (calendar fiscal year); Exa found the current-quarter call for both. The Alpha Vantage transcript fallback's quarter-label logic is still tuned to January fiscal year ends.
+- Alpha Vantage's reported EPS for the two most recent quarters matched neither the company's GAAP nor non-GAAP EPS for either company, so the notes flag it rather than report a beat or miss.
 - Earnings call transcripts: API Ninjas' free tier does not include them. The free Alpha Vantage fallback lags real filers by one to two quarters, so for the current quarter the pipeline falls back to an Exa search of Motley Fool, CapEdge and GuruFocus, keyed to the latest earnings-release date. That step needs the optional `EXA_API_KEY`; without it the current quarter's call is missing.
 - Revenue consensus has no free source and is marked unavailable.
 - Alpha Vantage's free tier allows 25 requests per day, which limits how many peers can be fetched in one day.
@@ -59,7 +60,8 @@ The split is deliberate: deterministic code fetches, computes and renders. The m
 ```bash
 pip install -r requirements-dev.txt
 cp .env.example .env
-# then fill in .env with your API Ninjas and Alpha Vantage keys
+# then fill in .env with your API Ninjas and Alpha Vantage keys,
+# and optionally EXA_API_KEY for the transcript fallback (billed by Exa)
 # (SEC EDGAR needs no key, just a real name/email in SEC_USER_AGENT)
 ```
 
